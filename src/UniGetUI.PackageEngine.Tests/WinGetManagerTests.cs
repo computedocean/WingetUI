@@ -142,6 +142,68 @@ public sealed class WinGetManagerTests : IDisposable
         PackageAssert.Matches(Assert.Single(packages), "Contoso Tool", "Contoso.Tool", "1.2.3");
     }
 
+    [Theory]
+    [InlineData(Microsoft.Management.Deployment.ElevationRequirement.ElevatesSelf, Microsoft.Management.Deployment.PackageInstallerScope.User)]
+    [InlineData(Microsoft.Management.Deployment.ElevationRequirement.ElevatesSelf, Microsoft.Management.Deployment.PackageInstallerScope.System)]
+    [InlineData(Microsoft.Management.Deployment.ElevationRequirement.Unknown, Microsoft.Management.Deployment.PackageInstallerScope.System)]
+    public void PerUserTargetIsNotPreElevatedWhenTheInstallerCanElevateItself(
+        Microsoft.Management.Deployment.ElevationRequirement requirement,
+        Microsoft.Management.Deployment.PackageInstallerScope installerScope
+    )
+    {
+        Assert.False(WinGetPkgOperationHelper.PreElevatesInstaller(requirement, installerScope, PackageScope.User));
+    }
+
+    [Theory]
+    [InlineData(Microsoft.Management.Deployment.ElevationRequirement.ElevatesSelf, Microsoft.Management.Deployment.PackageInstallerScope.User, null)]
+    [InlineData(Microsoft.Management.Deployment.ElevationRequirement.ElevatesSelf, Microsoft.Management.Deployment.PackageInstallerScope.Unknown, PackageScope.Machine)]
+    [InlineData(Microsoft.Management.Deployment.ElevationRequirement.Unknown, Microsoft.Management.Deployment.PackageInstallerScope.System, null)]
+    [InlineData(Microsoft.Management.Deployment.ElevationRequirement.ElevationRequired, Microsoft.Management.Deployment.PackageInstallerScope.User, PackageScope.User)]
+    [InlineData(Microsoft.Management.Deployment.ElevationRequirement.ElevationRequired, Microsoft.Management.Deployment.PackageInstallerScope.Unknown, null)]
+    public void InstallerIsPreElevatedWhenItRequiresElevationOrTargetsTheMachine(
+        Microsoft.Management.Deployment.ElevationRequirement requirement,
+        Microsoft.Management.Deployment.PackageInstallerScope installerScope,
+        string? targetScope
+    )
+    {
+        Assert.True(WinGetPkgOperationHelper.PreElevatesInstaller(requirement, installerScope, targetScope));
+    }
+
+    [Theory]
+    [InlineData(Microsoft.Management.Deployment.ElevationRequirement.ElevationProhibited, Microsoft.Management.Deployment.PackageInstallerScope.System, null)]
+    [InlineData(Microsoft.Management.Deployment.ElevationRequirement.Unknown, Microsoft.Management.Deployment.PackageInstallerScope.User, null)]
+    [InlineData(Microsoft.Management.Deployment.ElevationRequirement.Unknown, Microsoft.Management.Deployment.PackageInstallerScope.Unknown, PackageScope.Machine)]
+    public void InstallerIsNotPreElevatedWithoutAnElevationOrMachineScopeRequirement(
+        Microsoft.Management.Deployment.ElevationRequirement requirement,
+        Microsoft.Management.Deployment.PackageInstallerScope installerScope,
+        string? targetScope
+    )
+    {
+        Assert.False(WinGetPkgOperationHelper.PreElevatesInstaller(requirement, installerScope, targetScope));
+    }
+
+    [Theory]
+    [InlineData(null, OperationType.Update, "User", PackageScope.User)]
+    [InlineData(null, OperationType.Uninstall, "user", PackageScope.User)]
+    [InlineData(null, OperationType.Update, "System", PackageScope.Machine)]
+    [InlineData(null, OperationType.Update, "", null)]
+    [InlineData(null, OperationType.Update, null, null)]
+    [InlineData(PackageScope.Machine, OperationType.Update, "User", PackageScope.Machine)]
+    [InlineData(PackageScope.User, OperationType.Update, "System", PackageScope.User)]
+    [InlineData(null, OperationType.Install, "User", null)]
+    public void PreElevationTargetsTheChosenScopeElseTheInstalledOne(
+        string? effectiveScope,
+        OperationType operation,
+        string? installedScope,
+        string? expected
+    )
+    {
+        Assert.Equal(
+            expected,
+            WinGetPkgOperationHelper.GetPreElevationTargetScope(effectiveScope, operation, () => installedScope)
+        );
+    }
+
     [Fact]
     public void NativeWinGetHelperPrefersSystemComBeforeBundledActivation()
     {
@@ -5257,6 +5319,120 @@ public sealed class WinGetManagerTests : IDisposable
         );
         Assert.True(manager.OperationHelper.UpdateWasRefusedByPublisher([], unchecked((int)0x8A150114)));
         Assert.False(manager.OperationHelper.UpdateWasRefusedByPublisher([], unchecked((int)0x8A150014)));
+    }
+
+    [Theory]
+    [InlineData(OperationType.Update, "could not be updated")]
+    [InlineData(OperationType.Uninstall, "could not be uninstalled")]
+    public void WinGetExplainsAMissingUninstaller(OperationType operation, string expected)
+    {
+        var manager = new WinGet();
+        var package = new PackageBuilder()
+            .WithManager(manager)
+            .WithId("GanttProject.GanttProject")
+            .WithName("GanttProject")
+            .WithVersion("3.3.3323")
+            .WithNewVersion("3.3.3330")
+            .Build();
+        string[] output =
+        [
+            "Successfully verified installer hash",
+            "Starting package uninstall...",
+            "An unexpected error occurred while executing the command: ",
+            "0x800401f5 : Application not found",
+        ];
+
+        var explanation = manager.OperationHelper.GetFailureExplanation(
+            package,
+            operation,
+            output,
+            unchecked((int)0x800401F5)
+        );
+
+        Assert.NotNull(explanation);
+        Assert.Contains("GanttProject", explanation);
+        Assert.Contains(expected, explanation);
+        Assert.Contains("uninstaller could not be found", explanation);
+    }
+
+    [Fact]
+    public void WinGetDoesNotExplainAMissingUninstallerForAnInstall()
+    {
+        var manager = new WinGet();
+        var package = new PackageBuilder().WithManager(manager).WithId("GanttProject.GanttProject").Build();
+
+        Assert.Null(
+            manager.OperationHelper.GetFailureExplanation(package, OperationType.Install, [], unchecked((int)0x800401F5))
+        );
+    }
+
+    [Fact]
+    public void WinGetExplainsAnElevatedChangeToAPerUserPackage()
+    {
+        var manager = new WinGet();
+        var package = new PackageBuilder()
+            .WithManager(manager)
+            .WithId("bootandy.dust")
+            .WithName("dust")
+            .WithVersion("1.2.7")
+            .WithNewVersion("1.2.8")
+            .Build();
+        int refused = unchecked((int)0x8A15007D);
+        Func<bool> previous = WinGetPkgOperationHelper.ProcessIsElevated;
+        try
+        {
+            WinGetPkgOperationHelper.ProcessIsElevated = () => false;
+
+            OperationAssert.HasVeredict(
+                manager.OperationHelper.GetResult(package, OperationType.Update, [], refused),
+                OperationVeredict.Failure
+            );
+            string? fromOption = manager.OperationHelper.GetFailureExplanation(
+                package,
+                OperationType.Update,
+                [],
+                refused,
+                new InstallOptions { RunAsAdministrator = true }
+            );
+            Assert.NotNull(fromOption);
+            Assert.Contains("dust", fromOption);
+            Assert.Contains("\"Run as admin\"", fromOption);
+
+            string? forced = manager.OperationHelper.GetFailureExplanation(
+                package,
+                OperationType.Update,
+                [],
+                refused,
+                new InstallOptions()
+            );
+            Assert.NotNull(forced);
+            Assert.DoesNotContain("\"Run as admin\"", forced);
+
+            WinGetPkgOperationHelper.ProcessIsElevated = () => true;
+            string? elevatedApp = manager.OperationHelper.GetFailureExplanation(
+                package,
+                OperationType.Update,
+                [],
+                refused,
+                new InstallOptions { RunAsAdministrator = true }
+            );
+            Assert.NotNull(elevatedApp);
+            Assert.Contains("regular user", elevatedApp);
+
+            Assert.Null(
+                manager.OperationHelper.GetFailureExplanation(
+                    package,
+                    OperationType.Update,
+                    [],
+                    unchecked((int)0x8A150056),
+                    new InstallOptions { RunAsAdministrator = true }
+                )
+            );
+        }
+        finally
+        {
+            WinGetPkgOperationHelper.ProcessIsElevated = previous;
+        }
     }
 
     [Fact]
