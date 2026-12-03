@@ -53,12 +53,14 @@ macOS, the first terminal emulator UniGetUI finds on Linux).
 | [PowerShell 5.x](#powershell-5x) | Yes | | |
 | [PowerShell 7.x](#powershell-7x) | Yes | Yes | Yes |
 | [Pip](#pip) | Yes | Yes | Yes |
+| [Uv](#uv) | Yes | Yes | Yes |
 | [Npm](#npm) | Yes | Yes | Yes |
 | [Bun](#bun) | Yes | Yes | Yes |
 | [.NET Tool](#net-tool) | Yes | Yes | Yes |
 | [Cargo](#cargo) | Yes | Yes | Yes |
 | [vcpkg](#vcpkg) | Yes | Yes | Yes |
 | [Homebrew](#homebrew) | | Yes | Yes |
+| [MacPorts](#macports) | | Yes | |
 | [Apt](#apt), [Dnf](#dnf), [Pacman](#pacman), [AUR](#aur), [Snap](#snap), [Flatpak](#flatpak) | | | [Depends on the distribution](#linux-distributions) |
 
 Installer packages published by your organization (`.msi`, `.exe`, `.pkg`, `.dmg`) need no package
@@ -164,6 +166,22 @@ allows changing package manager executables.
 
 Check: `python -m pip --version` (or `python3 -m pip --version`)
 
+## Uv
+
+Install uv, Astral's Python tool environment manager:
+
+- **Windows:** `winget install --exact --id astral-sh.uv`
+- **macOS:** `brew install uv`
+- **Linux:** `curl -LsSf https://astral.sh/uv/install.sh | sh` or the package of your
+  distribution.
+
+UniGetUI finds `uv` on `PATH` and runs every command as `uv tool <verb>`. uv installs Python
+command-line tools into isolated tool environments, one per tool, and expects its own executable
+directory on `PATH`; if `uv tool install` reports a missing executable directory, run
+`uv tool update-shell` or log out and back in.
+
+Check: `uv --version`
+
 ## Npm
 
 Install Node.js, which includes npm:
@@ -268,7 +286,57 @@ Install it from <https://brew.sh>:
 UniGetUI finds `brew` on `PATH`, and also in `/opt/homebrew/bin`, `/usr/local/bin` and
 `/home/linuxbrew/.linuxbrew/bin`. UniGetUI offers casks on macOS only.
 
+Searches, package details and operations explicitly distinguish formulae from casks, including
+when both have the same name. Updates reported with a tap-qualified name (`owner/tap/name`) are
+matched to the short name Homebrew uses in its installed-package list.
+If macOS denies a cask operation with a permission error, allow UniGetUI under **System Settings >
+Privacy & Security > App Management**, then retry. UniGetUI points this out in the operation error.
+
+Some casks run `sudo` to change or remove apps and files Homebrew cannot write. On macOS, UniGetUI
+gives foreground operations a package-named password dialog for this (through `SUDO_ASKPASS`,
+unless one is already set), so enter the password you sign in with when it appears; it gives up
+after five minutes. The dialog passes the password straight to `sudo`, and UniGetUI does not keep
+it. Background updates do not open a password dialog. When **Prohibit any kind of elevation** is
+on, no dialog is offered and those operations fail. The operation error says why `sudo` failed:
+no password entered, a wrong password, an account that is not an administrator, or elevation
+prohibited.
+
+When you update several Homebrew packages together, UniGetUI passes compatible packages to one
+`brew upgrade` invocation, so `sudo` can normally reuse its short-lived authorization between
+packages. Only updates without package-specific pre/post commands, process-kill hooks, or
+reinstall requirements are batched; formulae, casks and packages with different custom update
+arguments use separate invocations. Packages join only after their pre-operation checks pass.
+If a batch command partially fails, UniGetUI checks which packages remain outdated before
+reporting per-package results. A cancellation before the shared command starts excludes that
+package, and canceling one active package does not stop the others. If Homebrew has already begun
+the shared command, it may still update a package whose individual operation was canceled; the
+shared command is stopped only if every participating operation is canceled. System `sudo` policy
+can still require another password prompt.
+
 Check: `brew --version`
+
+## MacPorts
+
+Install it with the installer for your version of macOS from
+<https://www.macports.org/install.php>; there is no one-line command, since the installer depends on
+the macOS release.
+
+UniGetUI finds `port` on `PATH`, and also in `/opt/local/bin`. It is offered on macOS only.
+
+MacPorts installs into `/opt/local`, which only an administrator can change, so installs, updates
+and uninstalls always run through `sudo`: enter the password you sign in with when the UniGetUI
+password dialog appears. An account that is not an administrator cannot change ports, and when
+**Prohibit any kind of elevation** is on, these operations fail.
+
+Updates are compared against the list of ports MacPorts keeps locally, which only changes when it
+is synced. UniGetUI does not sync it on its own, since that needs the password every time: use
+**Sync ports** on the MacPorts page, or run `sudo port selfupdate` in a terminal. Variants
+(`+universal` and the like) are not offered as options; a port is installed with its default
+variants, unless your `variants.conf` says otherwise, and an update keeps the variants it was
+installed with. An update removes the version it replaces (`port -u upgrade`), and an uninstall
+removes every installed version of the port, including inactive ones left by earlier updates.
+
+Check: `port version`
 
 ## Linux distributions
 

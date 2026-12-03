@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Threading;
 using UniGetUI.Core.SettingsEngine;
 
 namespace UniGetUI.Avalonia.Views.Pages;
@@ -45,6 +46,21 @@ public static class PackageListColumnLayout
                 double width = saved is not null && saved.TryGetValue(tag, out int w) && w > 0 ? w : DefaultFixedColumnWidth;
                 col.Width = new DataGridLength(Math.Max(width, FixedColumnMinWidth));
             }
+        }
+    }
+
+    public static void TrackShownColumns(DataGrid grid)
+    {
+        foreach (var col in grid.Columns)
+        {
+            col.PropertyChanged += (_, e) =>
+            {
+                if (e.Property != DataGridColumn.IsVisibleProperty || !col.IsVisible || !col.Width.IsStar) return;
+                DataGridLength width = col.Width;
+                col.Width = DataGridLength.Auto;
+                col.Width = new DataGridLength(width.Value, DataGridLengthUnitType.Star);
+                Dispatcher.UIThread.Post(grid.InvalidateMeasure, DispatcherPriority.Background);
+            };
         }
     }
 

@@ -7,6 +7,7 @@ using UniGetUI.PackageEngine.Managers.DotNetManager;
 using UniGetUI.PackageEngine.Managers.NpmManager;
 using UniGetUI.PackageEngine.Managers.PipManager;
 using UniGetUI.PackageEngine.Managers.PowerShell7Manager;
+using UniGetUI.PackageEngine.Managers.UvManager;
 using UniGetUI.PackageEngine.Managers.VcpkgManager;
 using UniGetUI.PackageEngine.PackageClasses;
 using UniGetUI.PackageEngine.PackageLoader;
@@ -22,6 +23,7 @@ using UniGetUI.PackageEngine.Managers.AurManager;
 using UniGetUI.PackageEngine.Managers.DnfManager;
 using UniGetUI.PackageEngine.Managers.HomebrewManager;
 using UniGetUI.PackageEngine.Managers.MacPkgManager;
+using UniGetUI.PackageEngine.Managers.MacPortsManager;
 using UniGetUI.PackageEngine.Managers.PacmanManager;
 using UniGetUI.PackageEngine.Managers.SnapManager;
 using UniGetUI.PackageEngine.Managers.FlatpakManager;
@@ -44,6 +46,7 @@ namespace UniGetUI.PackageEngine
         public static readonly Npm? Npm = Create(() => new Npm());
         public static readonly Bun? Bun = Create(() => new Bun());
         public static readonly Pip? Pip = Create(() => new Pip());
+        public static readonly Uv? Uv = Create(() => new Uv());
         public static readonly DotNet? DotNet = Create(() => new DotNet());
         public static readonly PowerShell7? PowerShell7 = Create(() => new PowerShell7());
 #if WINDOWS
@@ -58,6 +61,7 @@ namespace UniGetUI.PackageEngine
         public static readonly Aur? Aur = Create(() => new Aur());
         public static readonly Homebrew? Homebrew = Create(() => new Homebrew());
         public static readonly MacPkg? MacPkg = Create(() => new MacPkg());
+        public static readonly MacPorts? MacPorts = Create(() => new MacPorts());
         public static readonly Snap? Snap = Create(() => new Snap());
         public static readonly Flatpak? Flatpak = Create(() => new Flatpak());
 #endif
@@ -109,14 +113,17 @@ namespace UniGetUI.PackageEngine
 
         private static IPackageManager[] CreateManagers()
         {
-            List<IPackageManager?> candidates = [Npm, Bun, Pip, Cargo, Vcpkg, DotNet, PowerShell7];
+            List<IPackageManager?> candidates = [Npm, Bun, Pip, Uv, Cargo, Vcpkg, DotNet, PowerShell7];
 #if WINDOWS
             candidates.InsertRange(0, [WinGet, WinInstaller, Scoop, Chocolatey]);
             candidates.Add(PowerShell);
 #else
             candidates.Insert(0, Homebrew);
             if (OperatingSystem.IsMacOS())
+            {
                 candidates.Insert(1, MacPkg);
+                candidates.Insert(2, MacPorts);
+            }
             if (OperatingSystem.IsLinux())
             {
                 var families = ReadLinuxDistroFamilies();

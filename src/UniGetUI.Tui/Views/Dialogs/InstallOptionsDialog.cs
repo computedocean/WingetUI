@@ -314,8 +314,7 @@ internal sealed class InstallOptionsDialog : FormDialog
             var snapshot = _o.Copy();
             snapshot.OverridesNextLevelOpts = !_followGlobal;
             var applied = await InstallOptionsFactory.LoadApplicableAsync(_package, overridePackageOptions: snapshot);
-            var args = await Task.Run(() => _manager.OperationHelper.GetStandaloneParameters(_package, applied, _profile));
-            _preview = _manager.Properties.ExecutableFriendlyName + " " + string.Join(' ', args);
+            _preview = await Task.Run(() => StandaloneCommand.Build(_package, applied, _profile));
         }
         catch (Exception ex)
         {
@@ -377,6 +376,11 @@ internal sealed class InstallOptionsDialog : FormDialog
         to.Architecture = from.Architecture;
         to.InstallationScope = from.InstallationScope;
         to.CustomInstallLocation = from.CustomInstallLocation;
+        // Not shown by this dialog, but saving must not drop a choice made in the desktop one.
+        to.Uv_PythonRequest = from.Uv_PythonRequest;
+        to.Uv_ManagedPython = from.Uv_ManagedPython;
+        to.Uv_NoPythonDownloads = from.Uv_NoPythonDownloads;
+        to.Uv_PythonOptionsChosen = from.Uv_PythonOptionsChosen;
         to.CustomParameters_Install = from.CustomParameters_Install.ToList();
         to.CustomParameters_Update = from.CustomParameters_Update.ToList();
         to.CustomParameters_Uninstall = from.CustomParameters_Uninstall.ToList();

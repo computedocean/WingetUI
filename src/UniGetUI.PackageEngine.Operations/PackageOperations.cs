@@ -330,7 +330,11 @@ namespace UniGetUI.PackageEngine.Operations
         }
 
         protected override void PrepareProcessEnvironment() =>
-            Package.Manager.PrepareProcessEnvironment(process.StartInfo.Environment);
+            Package.Manager.PrepareProcessEnvironment(
+                process.StartInfo.Environment,
+                IsBackgroundOperation,
+                Package.Name
+            );
 
         protected sealed override void PrepareProcessStartInfo()
         {
@@ -348,6 +352,7 @@ namespace UniGetUI.PackageEngine.Operations
                 IsAdmin = true;
                 if (
                     OperatingSystem.IsLinux()
+                    || OperatingSystem.IsMacOS()
                     || Settings.Get(Settings.K.DoCacheAdminRights)
                     || Settings.Get(Settings.K.DoCacheAdminRightsForBatches)
                 )
