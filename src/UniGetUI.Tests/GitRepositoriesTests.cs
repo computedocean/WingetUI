@@ -560,6 +560,21 @@ public sealed class GitRepositoriesTests : IDisposable
             double repoRight = repoLabel.TranslatePoint(new Point(repoLabel.Bounds.Width, 0), window)!.Value.X;
             double worktreeRight = worktreeLabel.TranslatePoint(new Point(worktreeLabel.Bounds.Width, 0), window)!.Value.X;
 
+            double Center(Control control) =>
+                control.TranslatePoint(new Point(control.Bounds.Width / 2, 0), window)!.Value.X;
+            double TextCenter(TextBlock text) =>
+                text.TranslatePoint(new Point(text.Bounds.Width - text.DesiredSize.Width / 2, 0), window)!.Value.X;
+            foreach ((Button header, TextBlock label) in new[]
+            {
+                (repoHeader, repoLabel),
+                (worktreeHeader, worktreeLabel),
+                (view.FindControl<Button>("RepositoryNameSort")!, view.FindControl<TextBlock>("RepositoryNameLabel")!),
+                (view.FindControl<Button>("WorktreeNameSort")!, view.FindControl<TextBlock>("WorktreeNameLabel")!),
+            })
+            {
+                Assert.InRange(Math.Abs(Center(header) - TextCenter(label)), 0, 0.75);
+            }
+
             void Click(Button button)
             {
                 Point point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
@@ -762,6 +777,34 @@ public sealed class GitRepositoriesTests : IDisposable
 
         Assert.Equal([first, grouped], GitRepositoriesViewModel.FindClones(root));
     }
+
+    [Fact]
+    public Task AddingAFolderWhenGitCannotStartShowsThatGitIsMissing() => DispatchAsync(async () =>
+    {
+        string folder = Path.Combine(_testRoot, "folder");
+        Directory.CreateDirectory(folder);
+        var vm = new GitRepositoriesViewModel(new GitRepositoryService(new GitRunner($"unigetui-missing-git-{Guid.NewGuid():N}")))
+        {
+            GitVersion = "git version 2.50.0",
+        };
+
+        try
+        {
+            await vm.AddPathsAsync([folder]);
+
+            Assert.True(vm.IsGitMissing);
+            Assert.Equal("", vm.GitVersion);
+            Assert.True(vm.Notice.IsOpen);
+            Assert.False(vm.Notice.IsClosable);
+            Assert.Equal(InfoBarSeverity.Error, vm.Notice.Severity);
+            Assert.Empty(vm.Repositories);
+            Assert.Empty(GitRepositoryList.Load());
+        }
+        finally
+        {
+            vm.Stop();
+        }
+    });
 
     [Fact]
     public Task AddingAWorktreeAddsItsMainClone() => DispatchAsync(async () =>
